@@ -1,0 +1,25 @@
+# IDEM-ML — Dépendances Python
+#
+# Usage : pip install -r requirements.txt
+# Note : PyTorch et les dépendances GPU ne sont PAS listées ici car elles
+# dépendent du matériel (CUDA vs Ascend CANN). Voir docs/hardware-requirements.md.
+
+# ── Fine-Tuning ──────────────────────────────────────────────────────────────
+llamafactory>=0.9.0       # Framework de fine-tuning (LoRA, QLoRA, full)
+datasets>=2.18.0          # Gestion des datasets HuggingFace
+peft>=0.11.0              # Parameter-Efficient Fine-Tuning (LoRA)
+transformers>=4.42.0      # Modèles HuggingFace
+accelerate>=0.30.0        # Entraînement distribué
+bitsandbytes>=0.43.0      # Quantification (QLoRA 4-bit)
+trl>=0.8.0                # Reinforcement Learning from Human Feedback
+
+# ── Évaluation ───────────────────────────────────────────────────────────────
+rouge-score>=0.1.2        # Métrique ROUGE (qualité de texte)
+nltk>=3.8                 # Tokenisation pour évaluation
+sacrebleu>=2.4.0          # Métrique BLEU
+
+# ── Utilitaires ──────────────────────────────────────────────────────────────
+openai>=1.30.0            # Client pour tester l'API compatible OpenAI
+pyyaml>=6.0               # Fichiers de configuration
+tqdm>=4.66.0              # Barres de progression
+pandas>=2.2.0             # Manipulation de données

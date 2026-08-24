@@ -1,0 +1,57 @@
+# Configuration LLaMA-Factory — Fine-tuning LoRA du GLM-5.3 pour IDEM
+#
+# Usage :
+#   llamafactory-cli train training/configs/glm5.3-lora-idem.yaml
+#
+# Ou via l'interface Web (LlamaBoard) :
+#   docker compose --profile train up
+#   → http://localhost:7860 → charger cette config
+
+# ── Modèle ───────────────────────────────────────────────────────────────────
+model_name_or_path: THUDM/glm-4-9b-chat  # Remplacer par le chemin local ou HF du GLM-5.3
+trust_remote_code: true
+
+# ── Méthode de fine-tuning ───────────────────────────────────────────────────
+stage: sft                    # Supervised Fine-Tuning
+finetuning_type: lora         # LoRA (Parameter-Efficient)
+lora_rank: 64                 # Rang LoRA (plus haut = plus de capacité, plus de VRAM)
+lora_alpha: 128               # Alpha LoRA (typiquement 2x le rang)
+lora_dropout: 0.05
+lora_target: all              # Appliquer LoRA à toutes les couches linéaires
+
+# ── Dataset ──────────────────────────────────────────────────────────────────
+dataset_dir: /app/data/processed
+dataset: idem_business_plan   # Nom du dataset (doit être dans dataset_info.json)
+template: glm4                # Template de conversation du modèle
+max_length: 4096              # Longueur max des séquences (ajuster selon VRAM)
+packing: true                 # Concatène les exemples courts pour remplir les séquences
+
+# ── Entraînement ─────────────────────────────────────────────────────────────
+num_train_epochs: 3.0
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+learning_rate: 2.0e-4
+lr_scheduler_type: cosine
+warmup_ratio: 0.1
+weight_decay: 0.01
+
+# ── Optimisation mémoire ────────────────────────────────────────────────────
+bf16: true                    # Calcul en bfloat16 (GPU Ampere+ / Ascend 910B)
+gradient_checkpointing: true  # Réduit la VRAM au prix d'un peu de vitesse
+flash_attn: auto              # FlashAttention si disponible
+
+# ── Quantification (QLoRA) — décommenter si VRAM limitée ────────────────────
+# quantization_bit: 4         # Charger le modèle en 4-bit
+# quantization_method: bitsandbytes
+
+# ── Logging & Sauvegarde ────────────────────────────────────────────────────
+output_dir: /app/output/glm5.3-lora-idem
+logging_steps: 10
+save_steps: 200
+save_total_limit: 3           # Garder les 3 derniers checkpoints
+report_to: none               # Changer en "wandb" pour le suivi en ligne
+
+# ── Évaluation ──────────────────────────────────────────────────────────────
+eval_strategy: steps
+eval_steps: 200
+per_device_eval_batch_size: 2

@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+venv/
+.venv/
+
+# Model weights (too large for git — use HuggingFace Hub, DVC, or S3)
+models/base/
+*.bin
+*.safetensors
+*.gguf
+*.ggml
+*.pt
+*.pth
+
+# Training artifacts
+training/outputs/
+training/logs/
+wandb/
+runs/
+
+# Datasets (raw data may contain sensitive business information)
+datasets/raw/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Docker
+*.log
+
+# Environment
+.env
+.env.local

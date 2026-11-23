@@ -22,7 +22,7 @@ IDEM (API, iVision via l'API, iCode)
 | `google/veo-3.1-fast` (clips rapides) | Wan 2.2 TI2V-5B, 1280×704, 24 i/s, 5 s max | Apache 2.0 | 1 GPU 24–48 Go | `video-wan-fast` (profil `video`) |
 | `google/veo-3.1` (clips qualité, image de départ) | Wan 2.2 I2V-A14B, 1280×720, 16 i/s, 5 s max | Apache 2.0 | 1 GPU 80 Go | `video-wan-quality` (profil `video-quality`) |
 | `elevenlabs/eleven-v4` (voix off) | **non servi** : reste chez OpenRouter (décision produit) | — | — | — |
-| OmniSVG (logos) | déjà branché à part (`OMNISVG_URL`) | Apache 2.0 | 1 GPU ≥ 32 Go | `omnisvg` (profil `omnisvg`) |
+| OmniSVG (`logo:idem-ml`) | `/v1/text-to-svg`, `/v1/image-to-svg` proxifiés par la passerelle | Apache 2.0 | 1 GPU ≥ 32 Go | `omnisvg` (profil `omnisvg`) |
 
 La table complète, alias compris, est dans [`models.yaml`](models.yaml). Un modèle que la passerelle ne sert pas répond `404 model_not_served`, et IDEM le demande alors à OpenRouter.
 
@@ -48,13 +48,19 @@ On lance seulement ce que les ressources permettent. Un serveur absent répond 5
 Dans Infisical (projets `api` **et** `appgen`) :
 
 ```env
-IDEM_AI_BACKEND=idem-ml            # texte + image + vidéo
+IDEM_AI_BACKEND=idem-ml            # tout sur idem-ml (texte, image, vidéo, logo)
 IDEM_ML_URL=http://<hôte-gpu>:8080
 IDEM_ML_API_KEY=<la même clé que la passerelle>
 ```
 
-- **Bascule partielle**, à mesure que les GPU arrivent : `IDEM_AI_BACKEND_TEXT`, `IDEM_AI_BACKEND_IMAGE` et `IDEM_AI_BACKEND_VIDEO` (valeurs `idem-ml` ou `openrouter`) priment sur `IDEM_AI_BACKEND`.
-- **À chaud, sans redéploiement** (API seulement, relu sous 15 s) : `npm run ai:models -- --backend text=idem-ml --backend image=idem-ml`, et `--backend text=default` pour revenir à la variable d'environnement.
+Une seule variable, plusieurs valeurs possibles :
+
+```env
+IDEM_AI_BACKEND=idem-ml                                     # tout
+IDEM_AI_BACKEND=image:idem-ml,logo:idem-ml,text:openrouter  # mixte
+```
+
+- **À chaud, sans redéploiement** (API seulement, relu sous 15 s) : `npm run ai:models -- --backend image=idem-ml --backend logo=idem-ml`, et `--backend logo=default` pour revenir à la variable d'environnement.
 - **Repli** : si la passerelle est injoignable, renvoie 404/408/429/5xx ou ne sert pas le modèle, l'appel est rejoué chez OpenRouter avec la politique `data_collection: 'deny'`, puis la passerelle est mise de côté 30 s (`IDEM_ML_RETRY_AFTER_MS`). Avec `IDEM_AI_FALLBACK=off`, rien ne repart chez OpenRouter : la panne remonte.
 - **Rien d'autre ne change** : liste blanche, prix, quotas et features restent identiques. Le journal de consommation inscrit `provider: idem_ml` et garde le coût équivalent OpenRouter, pour que plafonds et budgets restent en vigueur.
 

@@ -49,8 +49,8 @@ services:
       retries: 3
 
   # ==================== LOGOS : OmniSVG (profil optionnel, GPU requis) ====================
-  # Texte → SVG et image → SVG pour le moteur de logos de l'API IDEM (OMNISVG_URL côté API).
-  # Voir services/omnisvg/README.md.
+  # Texte → SVG et image → SVG pour le moteur de logos. Accessible via la passerelle (logo:idem-ml dans
+  # IDEM_AI_BACKEND) ; même clé que les autres services : IDEM_ML_INTERNAL_KEY. Voir services/omnisvg/README.md.
 
   omnisvg:
     build: ../services/omnisvg
@@ -64,7 +64,7 @@ services:
     volumes:
       - omnisvg_hf:/models/hf
     environment:
-      OMNISVG_API_KEY: '${OMNISVG_API_KEY:?OMNISVG_API_KEY requise}'
+      IDEM_ML_INTERNAL_KEY: '${IDEM_ML_INTERNAL_KEY:?IDEM_ML_INTERNAL_KEY requise}'
       OMNISVG_MODEL_SIZE: '8B'
       OMNISVG_MAX_QUEUE: '${OMNISVG_MAX_QUEUE:-4}'
     deploy:
@@ -75,8 +75,9 @@ services:
               count: 1
               capabilities: [gpu]
 
-  # ==================== PASSERELLE (protocole OpenRouter) ====================
+  # ==================== PASSERELLE (protocole OpenRouter + proxy OmniSVG) ====================
   # Seul point d'entrée d'IDEM. CPU seul. Aiguille chaque identifiant de modèle vers son serveur (models.yaml).
+  # Proxifie aussi OmniSVG (/v1/text-to-svg, /v1/image-to-svg) quand OMNISVG_URL est renseignée.
 
   gateway:
     build: ../services/gateway
@@ -94,6 +95,8 @@ services:
       GATEWAY_DISABLED: '${GATEWAY_DISABLED:-}'
       # Veo 3.1 (qualité) servi par… (défaut : Wan I2V-A14B ; wan-ai/wan2.2-ti2v-5b sans GPU 80 Go).
       VEO_QUALITY_TARGET: '${VEO_QUALITY_TARGET:-wan-ai/wan2.2-i2v-a14b}'
+      # OmniSVG : adresse interne du service (vide = logos vectoriels non servis sur cette passerelle).
+      OMNISVG_URL: 'http://omnisvg:${OMNISVG_PORT:-8090}'
 
   # ==================== TEXTE : DeepSeek V4.1 Flash 1017 (vLLM) ====================
   # Le modèle unique d'IDEM (texte, vision, code). Servi sous son identifiant OpenRouter : la passerelle le relaie

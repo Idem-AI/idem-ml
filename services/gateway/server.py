@@ -1,13 +1,16 @@
 """Passerelle d'idem-ml : le protocole d'OpenRouter, servi par nos machines.
 
 IDEM bascule ici en changeant un réglage (`IDEM_AI_BACKEND=idem-ml`, `IDEM_ML_URL`, `IDEM_ML_API_KEY`). La passerelle
-parle exactement ce qu'IDEM envoie à OpenRouter, avec les MÊMES identifiants de modèles :
+parle exactement ce qu'IDEM envoie à OpenRouter, avec les MÊMES identifiants de modèles. Elle proxifie aussi OmniSVG
+(logo vectoriel) : la même URL, la même clé pour toutes les sortes.
 
   POST /v1/chat/completions        texte, vision, outils, flux        → vLLM (API OpenAI)
   POST /v1/images                  API Images d'OpenRouter            → serveur FLUX.2 (services/image)
   POST /v1/videos                  API Vidéos d'OpenRouter (tâche)    → serveur Wan 2.2 (services/video)
   GET  /v1/videos/{id}             suivi de la tâche (polling_url)
   GET  /v1/videos/{id}/content     le MP4
+  POST /v1/text-to-svg             logos vectoriels (texte→SVG)       → OmniSVG (services/omnisvg)
+  POST /v1/image-to-svg            logos vectoriels (image→SVG)       → OmniSVG (services/omnisvg)
   GET  /v1/models, GET /health
 
 Elle retire ce qui n'a de sens que chez OpenRouter (`provider`, `plugins`…), traduit `reasoning: {enabled}` pour
@@ -373,9 +376,50 @@ async def video_content(job: str):
     return Response(content=response.content, status_code=response.status_code, media_type=response.headers.get("content-type", "video/mp4"))
 
 
+# ── Logo vectoriel (OmniSVG) ───────────────────────────────────────────────────────────────────────────────────
+#
+# OmniSVG a sa propre API (`/v1/text-to-svg`, `/v1/image-to-svg`) : la passerelle la proxifie sous les mêmes
+# chemins. Côté IDEM, la sorte « logo » utilise la même URL de passerelle et la même clé que les autres sortes
+# (IDEM_ML_URL / IDEM_ML_API_KEY). En interne, la passerelle ajoute IDEM_ML_INTERNAL_KEY comme les autres services.
+#
+# OMNISVG_URL (env, dans le compose) : adresse du service OmniSVG (ex. http://omnisvg:8081).
+# Absent ou vide : 404 `omnisvg_not_served`.
+
+OMNISVG_URL = (os.environ.get("OMNISVG_URL") or "").rstrip("/")
+OMNISVG_INTERNAL_KEY = os.environ.get("IDEM_ML_INTERNAL_KEY", "").strip()
+OMNISVG_TIMEOUT = httpx.Timeout(connect=5.0, read=float(os.environ.get("GATEWAY_OMNISVG_TIMEOUT_S", 180)), write=60.0, pool=10.0)
+
+
+def omnisvg_headers() -> dict[str, str]:
+    return {"Authorization": f"Bearer {OMNISVG_INTERNAL_KEY}"} if OMNISVG_INTERNAL_KEY else {}
+
+
+async def _proxy_omnisvg(path: str, request: Request) -> Response:
+    if not OMNISVG_URL:
+        return error(404, "omnisvg_not_served", "Le service OmniSVG n'est pas configuré sur cette passerelle")
+    body = await request.body()
+    target = f"{OMNISVG_URL}{path}"
+    try:
+        response = await client.post(target, content=body, headers={**{"content-type": request.headers.get("content-type", "application/json")}, **omnisvg_headers()}, timeout=OMNISVG_TIMEOUT)
+    except httpx.HTTPError as exc:
+        warn("omnisvg_unavailable", path=path, error=type(exc).__name__)
+        return error(503, "upstream_unavailable", f"OmniSVG injoignable : {type(exc).__name__}")
+    return Response(content=response.content, status_code=response.status_code, media_type=response.headers.get("content-type", "application/json"))
+
+
+@app.post("/v1/text-to-svg")
+async def text_to_svg(request: Request):
+    return await _proxy_omnisvg("/v1/text-to-svg", request)
+
+
+@app.post("/v1/image-to-svg")
+async def image_to_svg(request: Request):
+    return await _proxy_omnisvg("/v1/image-to-svg", request)
+
+
 @app.on_event("startup")
 async def announce() -> None:
-    info("ready", models=sorted(REGISTRY.entries), aliases=REGISTRY.aliases, insecure=INSECURE and not API_KEY)
+    info("ready", models=sorted(REGISTRY.entries), aliases=REGISTRY.aliases, insecure=INSECURE and not API_KEY, omnisvg=bool(OMNISVG_URL))
 
 
 if __name__ == "__main__":

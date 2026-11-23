@@ -69,7 +69,9 @@ if CPU_ONLY:
 MODEL_SIZE = os.environ.get("OMNISVG_MODEL_SIZE", "8B")
 WEIGHT_PATH = os.environ.get("OMNISVG_WEIGHT_PATH") or None  # dossier local des poids OmniSVG (sinon Hugging Face)
 BASE_PATH = os.environ.get("OMNISVG_BASE_PATH") or None  # dossier local de Qwen2.5-VL (sinon Hugging Face)
-API_KEY = os.environ.get("OMNISVG_API_KEY", "")
+# Même clé interne que les autres services idem-ml (passée par la passerelle). `OMNISVG_API_KEY` reste
+# acceptée comme alias pour la migration, mais `IDEM_ML_INTERNAL_KEY` est la valeur canonique.
+API_KEY = os.environ.get("IDEM_ML_INTERNAL_KEY") or os.environ.get("OMNISVG_API_KEY", "")
 INSECURE_LOCAL = os.environ.get("OMNISVG_INSECURE_LOCAL") == "1"
 MAX_QUEUE = int(os.environ.get("OMNISVG_MAX_QUEUE", "4"))
 MAX_SEQUENCES = int(os.environ.get("OMNISVG_MAX_SEQUENCES", "32"))  # séquences d'une passe GPU (demandes × candidats)

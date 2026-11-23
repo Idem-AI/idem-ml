@@ -47,3 +47,5 @@ Thumbs.db
 services/omnisvg/vendor/
 services/omnisvg/.venv/
 services/omnisvg/.env.local
+services/omnisvg/.uv/
+models/hf-home/

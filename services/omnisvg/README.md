@@ -49,6 +49,26 @@ OMNISVG_DEADLINE_MS=90000   # facultatif
 
 Poids déjà téléchargés : `huggingface-cli download OmniSVG/OmniSVG1.1_8B --local-dir /srv/omnisvg-8b`, puis `OMNISVG_WEIGHT_PATH=/srv/omnisvg-8b` (et `OMNISVG_BASE_PATH` pour Qwen2.5-VL-7B), en montant ces dossiers dans le conteneur.
 
+## Essai local sur processeur (Mac sans GPU NVIDIA)
+
+Pour voir la qualité, pas la vitesse : un symbole prend plusieurs minutes. La 4B est autorisée **ici seulement**.
+
+```bash
+cd idem-ml/services/omnisvg
+./setup-local.sh        # Python 3.11 (uv), dépendances, code officiel figé, clé (.env.local). Déjà fait le 23/11/2026.
+./download-weights.sh   # ≈ 15 Go, reprend après une coupure ; à relancer tant qu'il n'a pas fini
+./run-local.sh          # serveur sur 127.0.0.1:8090 (chargement ≈ 1 à 3 min)
+./smoke-test.sh         # dans un 2e terminal : 1 symbole → /tmp/omnisvg-essai.svg
+```
+
+Ensuite, relancer l'API IDEM et créer un logo. `apps/api/.env` contient déjà `OMNISVG_URL=http://127.0.0.1:8090`, la clé, 2 candidats par direction, 768 jetons et une échéance de 10 min.
+
+Particularités du mode local, gérées par `server.py` et les scripts :
+- **float32 sur processeur** : le code officiel interroge CUDA dès son import, une réponse « non » est posée avant.
+- **Mac Intel** : PyTorch 2.2.2 et NumPy 1.26, la dernière version de PyTorch publiée pour macOS x86_64 (`requirements-local-intel-mac.txt`).
+- **Sans libcairo** (Homebrew injoignable), `compat/cairosvg.py` rend les SVG avec resvg. L'image Docker garde le vrai CairoSVG.
+- Caches de uv et de Hugging Face dans le dépôt (`.uv/`, `models/hf-home/`), ignorés par git.
+
 ## Variables
 
 | Variable | Défaut | Rôle |

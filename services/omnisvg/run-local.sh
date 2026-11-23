@@ -14,5 +14,6 @@ fi
 export OMNISVG_WEIGHT_PATH="$ML/models/base/OmniSVG1.1_$OMNISVG_MODEL_SIZE"
 export OMNISVG_REPO="$HERE/vendor/OmniSVG"
 export OMNISVG_HOST=127.0.0.1
-export HF_HUB_OFFLINE=1
+export HF_HUB_OFFLINE=1 HF_HOME="$ML/models/hf-home"
+[ -f "$OMNISVG_WEIGHT_PATH/pytorch_model.bin" ] || { echo "Poids absents : lancer d'abord $HERE/download-weights.sh"; exit 1; }
 exec "$HERE/.venv/bin/python" "$HERE/server.py"

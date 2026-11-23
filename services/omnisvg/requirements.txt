@@ -1,5 +1,5 @@
 # Serveur OmniSVG d'IDEM — versions figées sur celles du dépôt officiel (requirements.txt, commit 308b49b),
-# sans l'interface de démonstration (gradio, moviepy, ipython), plus le serveur HTTP.
+# sans l'interface de démonstration (gradio), plus le serveur HTTP.
 # PyTorch est installé à part dans le Dockerfile (roue CUDA 12.1).
 transformers==4.51.3
 accelerate==1.6.0
@@ -11,6 +11,9 @@ qwen-vl-utils==0.0.11
 ConfigArgParse==1.7.1
 PyYAML==6.0.2
 shapely==2.0.7
+# Importés par deepsvg (svglib/svg.py) dès le chargement du tokenizer, même sans affichage.
+ipython==8.12.3
+moviepy==1.0.3
 typing-inspection==0.4.0
 typing_extensions==4.12.2
 fastapi==0.115.12

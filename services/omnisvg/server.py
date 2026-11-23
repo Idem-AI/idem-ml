@@ -32,6 +32,7 @@ from contextlib import asynccontextmanager
 from typing import List, Literal, Optional
 
 # Le code officiel lit `./config.yaml` dès l'import : on se place dans son dossier avant de l'importer.
+SERVER_DIR = os.path.dirname(os.path.abspath(__file__))  # avant le chdir
 REPO = os.environ.get("OMNISVG_REPO", "/opt/omnisvg")
 os.chdir(REPO)
 sys.path.insert(0, REPO)
@@ -49,6 +50,14 @@ from fastapi import Depends, FastAPI, Header, HTTPException  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from PIL import Image  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
+
+# Sans libcairo (Mac sans Homebrew), CairoSVG ne se charge pas : un remplaçant fondé sur resvg prend sa place.
+try:
+    import cairosvg  # noqa: F401,E402
+except (ImportError, OSError):
+    for name in [m for m in sys.modules if m.startswith(("cairosvg", "cairocffi"))]:
+        sys.modules.pop(name, None)
+    sys.path.insert(0, os.path.join(SERVER_DIR, "compat"))
 
 import inference as omni  # noqa: E402  (code officiel d'OmniSVG)
 

@@ -20,6 +20,7 @@ Le cycle de vie ML est fondamentalement différent du cycle de vie d'une applica
 
 ```
 idem-ml/
+├── services/                  # Serveurs de modèles appelés par les apps (ex. omnisvg/)
 ├── docker/                    # Dockerfiles et docker-compose
 │   ├── docker-compose.yml     # Stack complète (Ollama + LLaMA-Factory)
 │   ├── ollama/                # Config Ollama pour dev local
@@ -89,8 +90,21 @@ LLaMA-Factory. Le workflow type est :
 5. **Fusionner** le LoRA dans le modèle de base → `models/base/`
 6. **Déployer** via Ollama (dev) ou vLLM (prod)
 
+## Services de modèles
+
+Tout modèle auto-hébergé vit ici. Les apps du monorepo `idem` ne font que l'appeler par HTTP.
+
+| Service | Rôle | Doc |
+|---|---|---|
+| `services/gateway` | **Point d'entrée d'IDEM** : protocole OpenRouter, mêmes identifiants de modèles. `IDEM_AI_BACKEND=idem-ml` côté IDEM y bascule texte, image et vidéo, avec repli vers OpenRouter | [README](services/gateway/README.md) |
+| `services/image` | FLUX.2 klein 4B (diffusers) : images, mises en situation avec références | [README passerelle](services/gateway/README.md) |
+| `services/video` | Wan 2.2 TI2V-5B / I2V-A14B (diffusers) : clips des vidéos, en tâches | [README passerelle](services/gateway/README.md) |
+| texte (`llm-text`, compose) | DeepSeek V4.1 Flash 1017 par vLLM : le modèle unique d'IDEM (texte, vision, code) | [README passerelle](services/gateway/README.md) |
+| `services/omnisvg` | OmniSVG1.1_8B : texte → SVG et image → SVG pour le moteur de logos (`OMNISVG_URL` côté API) | [README](services/omnisvg/README.md) |
+
 ## Lien avec le monorepo IDEM
 
 Ce dépôt est **indépendant** du monorepo `idem` (Node.js/TypeScript). La seule
-interface entre les deux est l'**API OpenAI-compatible** exposée par le serveur
-d'inférence.
+interface entre les deux est HTTP : la **passerelle** (`services/gateway`, protocole
+OpenRouter) pour texte, image et vidéo, et OmniSVG pour les logos. La voix off reste
+chez OpenRouter (ElevenLabs).

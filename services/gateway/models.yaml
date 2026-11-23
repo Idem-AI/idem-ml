@@ -1,0 +1,55 @@
+# La table des modèles servis par nos machines.
+#
+# Chaque `id` est l'identifiant QU'IDEM ENVOIE (identifiant OpenRouter) : IDEM ne change aucun nom de modèle quand il
+# bascule ici (`IDEM_AI_BACKEND=idem-ml`). `upstream` est le serveur qui le calcule, sur le réseau interne.
+# `${VAR:-défaut}` est remplacé par la variable d'environnement au démarrage. `IDEM_ML_INTERNAL_KEY` : la clé entre
+# la passerelle et ses serveurs (réseau interne), distincte de la clé qu'IDEM présente à la passerelle.
+#
+# Un modèle absent ici répond 404 `model_not_served` : IDEM repart alors chez OpenRouter (repli par défaut).
+# Un serveur injoignable répond 503 `upstream_unavailable` : même repli.
+#
+# Source des identifiants côté IDEM : idem/apps/api/api/config/openrouter.config.ts (TEXT_MODEL, OPENROUTER_MEDIA),
+# idem/apps/api/api/config/ai.config.ts (mockups), idem/apps/ivision/core (clips Veo).
+
+text:
+  # LE MODÈLE UNIQUE d'IDEM depuis le 18/11/2026 : rédaction, raisonnement, tâches mécaniques, vision, code (iCode).
+  # Servi par vLLM sous ce même nom (`--served-model-name`, cf. docker-compose.yml, service llm-text).
+  - id: deepseek/deepseek-v4.1-flash-1017
+    upstream: ${LLM_TEXT_URL:-http://llm-text:8000/v1}
+    upstream_key: ${IDEM_ML_INTERNAL_KEY:-}
+    # Comment couper / rallumer le raisonnement : `reasoning: {enabled}` d'OpenRouter est traduit en
+    # `chat_template_kwargs` (le gabarit de conversation DeepSeek lit `thinking`).
+    thinking_kwargs: [thinking, enable_thinking]
+
+image:
+  # Images des livrables, des vidéos et des mises en situation (Apache 2.0, 1 GPU 24 Go).
+  - id: black-forest-labs/flux.2-klein-4b
+    upstream: ${IMAGE_FLUX2_URL:-http://image-flux2:8091}
+    upstream_key: ${IDEM_ML_INTERNAL_KEY:-}
+
+video:
+  # Clips rapides (texte → vidéo et image → vidéo, 720p, 24 i/s). Apache 2.0, 1 GPU 24–48 Go.
+  - id: wan-ai/wan2.2-ti2v-5b
+    name: wan-fast
+    upstream: ${VIDEO_WAN_FAST_URL:-http://video-wan-fast:8092}
+    upstream_key: ${IDEM_ML_INTERNAL_KEY:-}
+  # Clips en qualité (image → vidéo, 720p, 16 i/s). Apache 2.0, MoE 27 B (14 B actifs), 1 GPU 80 Go.
+  - id: wan-ai/wan2.2-i2v-a14b
+    name: wan-quality
+    upstream: ${VIDEO_WAN_QUALITY_URL:-http://video-wan-quality:8092}
+    upstream_key: ${IDEM_ML_INTERNAL_KEY:-}
+    # I2V : sans image de départ, la demande part sur le modèle rapide (qui sait faire texte → vidéo).
+    without_image: wan-ai/wan2.2-ti2v-5b
+
+# Modèles FERMÉS qu'IDEM appelle encore chez OpenRouter, servis ici par leur équivalent aux poids ouverts.
+# Un alias dont la cible n'est pas déclarée ci-dessus est ignoré (et IDEM repart chez OpenRouter).
+aliases:
+  # Mises en situation de la charte (logo imprimé sur un support) : FLUX.2 klein lit jusqu'à 4 images de référence.
+  google/gemini-3.1-flash-image: black-forest-labs/flux.2-klein-4b
+  google/gemini-nano-banana-2.1: black-forest-labs/flux.2-klein-4b
+  # Clips des vidéos : Veo 3.1 Fast (vitesse) et Veo 3.1 (qualité, image de départ).
+  google/veo-3.1-fast: wan-ai/wan2.2-ti2v-5b
+  google/veo-3.1: ${VEO_QUALITY_TARGET:-wan-ai/wan2.2-i2v-a14b}
+  bytedance/seedance-2.0: wan-ai/wan2.2-i2v-a14b
+  bytedance/seedance-2.0-fast: wan-ai/wan2.2-ti2v-5b
+  bytedance/seedance-2.5: wan-ai/wan2.2-i2v-a14b

@@ -1,0 +1,9 @@
+# PyTorch est installé à part dans le Dockerfile (roue CUDA 12.4), diffusers aussi (DIFFUSERS_VERSION).
+transformers==4.57.1
+accelerate==1.10.1
+safetensors==0.6.2
+sentencepiece==0.2.0
+Pillow==11.3.0
+httpx==0.28.1
+fastapi==0.115.12
+uvicorn==0.34.2

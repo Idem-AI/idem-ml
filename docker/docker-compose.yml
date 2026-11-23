@@ -3,8 +3,19 @@
 # Usage:
 #   docker compose up ollama          # Inférence locale (CPU)
 #   docker compose --profile train up # Inférence + LLaMA-Factory (fine-tuning)
+#   docker compose --profile omnisvg up omnisvg  # Logos : OmniSVG (GPU NVIDIA ≥ 32 Go)
 #
-# L'API IDEM se connecte à Ollama via http://localhost:11434/v1
+# Modèles de production d'IDEM (services/gateway/README.md) — la passerelle, puis un profil par GPU :
+#   docker compose up -d gateway                          # passerelle (CPU) : IDEM s'y branche par IDEM_ML_URL
+#   docker compose --profile text up -d llm-text          # texte : DeepSeek V4.1 Flash 1017 (vLLM, plusieurs GPU 80 Go)
+#   docker compose --profile image up -d image-flux2      # image : FLUX.2 klein 4B (1 GPU 24 Go)
+#   docker compose --profile video up -d video-wan-fast   # vidéo rapide : Wan 2.2 TI2V-5B (1 GPU 24–48 Go)
+#   docker compose --profile video-quality up -d video-wan-quality  # vidéo qualité : Wan 2.2 I2V-A14B (1 GPU 80 Go)
+#
+# Côté IDEM : IDEM_AI_BACKEND=idem-ml, IDEM_ML_URL=http://<hôte>:8080, IDEM_ML_API_KEY=<même clé>.
+# Un service non lancé : la passerelle répond 503 et IDEM repart chez OpenRouter pour ce modèle.
+#
+# L'ancienne pile de dev (Ollama) reste : http://localhost:11434/v1
 
 services:
   # ==================== INFÉRENCE ====================
@@ -37,6 +48,163 @@ services:
       timeout: 10s
       retries: 3
 
+  # ==================== LOGOS : OmniSVG (profil optionnel, GPU requis) ====================
+  # Texte → SVG et image → SVG pour le moteur de logos de l'API IDEM (OMNISVG_URL côté API).
+  # Voir services/omnisvg/README.md.
+
+  omnisvg:
+    build: ../services/omnisvg
+    image: idem/omnisvg:1.0.0
+    container_name: idem-omnisvg
+    profiles:
+      - omnisvg
+    restart: unless-stopped
+    ports:
+      - '${OMNISVG_PORT:-8090}:8090'
+    volumes:
+      - omnisvg_hf:/models/hf
+    environment:
+      OMNISVG_API_KEY: '${OMNISVG_API_KEY:?OMNISVG_API_KEY requise}'
+      OMNISVG_MODEL_SIZE: '8B'
+      OMNISVG_MAX_QUEUE: '${OMNISVG_MAX_QUEUE:-4}'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ==================== PASSERELLE (protocole OpenRouter) ====================
+  # Seul point d'entrée d'IDEM. CPU seul. Aiguille chaque identifiant de modèle vers son serveur (models.yaml).
+
+  gateway:
+    build: ../services/gateway
+    image: idem/ml-gateway:1.0.0
+    container_name: idem-ml-gateway
+    restart: unless-stopped
+    ports:
+      - '${GATEWAY_PORT:-8080}:8080'
+    environment:
+      IDEM_ML_API_KEY: '${IDEM_ML_API_KEY:?IDEM_ML_API_KEY requise}'
+      IDEM_ML_INTERNAL_KEY: '${IDEM_ML_INTERNAL_KEY:?IDEM_ML_INTERNAL_KEY requise}'
+      # Adresse publique vue par IDEM (suivi des vidéos) ; défaut : l'adresse de la requête.
+      GATEWAY_PUBLIC_URL: '${GATEWAY_PUBLIC_URL:-}'
+      # Modèles à ne pas servir sur cette machine (ex. le serveur vidéo qualité pas encore lancé).
+      GATEWAY_DISABLED: '${GATEWAY_DISABLED:-}'
+      # Veo 3.1 (qualité) servi par… (défaut : Wan I2V-A14B ; wan-ai/wan2.2-ti2v-5b sans GPU 80 Go).
+      VEO_QUALITY_TARGET: '${VEO_QUALITY_TARGET:-wan-ai/wan2.2-i2v-a14b}'
+
+  # ==================== TEXTE : DeepSeek V4.1 Flash 1017 (vLLM) ====================
+  # Le modèle unique d'IDEM (texte, vision, code). Servi sous son identifiant OpenRouter : la passerelle le relaie
+  # sans renommer. Les paramètres dépendent du matériel : LLM_TENSOR_PARALLEL (GPU par réplique), LLM_MAX_MODEL_LEN.
+  # Le parseur d'appels d'outils et le gabarit sont à vérifier sur la fiche Hugging Face du modèle (LLM_TOOL_PARSER).
+
+  llm-text:
+    image: '${VLLM_IMAGE:-vllm/vllm-openai:latest}'
+    container_name: idem-ml-llm-text
+    profiles:
+      - text
+    restart: unless-stopped
+    ipc: host
+    volumes:
+      - idem_ml_hf:/root/.cache/huggingface
+    environment:
+      HF_TOKEN: '${HF_TOKEN:-}'
+    command:
+      - --model=${LLM_TEXT_WEIGHTS:-deepseek-ai/DeepSeek-V4.1-Flash-1017}
+      - --served-model-name=deepseek/deepseek-v4.1-flash-1017
+      - --api-key=${IDEM_ML_INTERNAL_KEY:?IDEM_ML_INTERNAL_KEY requise}
+      - --tensor-parallel-size=${LLM_TENSOR_PARALLEL:-8}
+      - --max-model-len=${LLM_MAX_MODEL_LEN:-131072}
+      - --gpu-memory-utilization=${LLM_GPU_MEMORY:-0.92}
+      - --trust-remote-code
+      - --enable-auto-tool-choice
+      - --tool-call-parser=${LLM_TOOL_PARSER:-deepseek_v31}
+      - --enable-prefix-caching
+      # Aucun journal de requêtes (gouvernance des données IDEM : pas de contenu dans les journaux).
+      - --disable-log-requests
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # ==================== IMAGE : FLUX.2 klein 4B ====================
+
+  image-flux2:
+    build: ../services/image
+    image: idem/ml-image:1.0.0
+    container_name: idem-ml-image-flux2
+    profiles:
+      - image
+    restart: unless-stopped
+    volumes:
+      - idem_ml_hf:/models/hf
+    environment:
+      IMAGE_API_KEY: '${IDEM_ML_INTERNAL_KEY:?IDEM_ML_INTERNAL_KEY requise}'
+      HF_TOKEN: '${HF_TOKEN:-}'
+      IMAGE_MAX_QUEUE: '${IMAGE_MAX_QUEUE:-4}'
+      IMAGE_REFERENCE_HOSTS: '${IMAGE_REFERENCE_HOSTS:-}'
+      IMAGE_CPU_OFFLOAD: '${IMAGE_CPU_OFFLOAD:-0}'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ==================== VIDÉO : Wan 2.2 ====================
+
+  video-wan-fast:
+    build: ../services/video
+    image: idem/ml-video:1.0.0
+    container_name: idem-ml-video-wan-fast
+    profiles:
+      - video
+    restart: unless-stopped
+    volumes:
+      - idem_ml_hf:/models/hf
+      - idem_ml_videos:/data/videos
+    environment:
+      VIDEO_API_KEY: '${IDEM_ML_INTERNAL_KEY:?IDEM_ML_INTERNAL_KEY requise}'
+      HF_TOKEN: '${HF_TOKEN:-}'
+      WAN_MODE: ti2v
+      WAN_CPU_OFFLOAD: '${WAN_FAST_CPU_OFFLOAD:-0}'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  video-wan-quality:
+    build: ../services/video
+    image: idem/ml-video:1.0.0
+    container_name: idem-ml-video-wan-quality
+    profiles:
+      - video-quality
+    restart: unless-stopped
+    volumes:
+      - idem_ml_hf:/models/hf
+      - idem_ml_videos:/data/videos
+    environment:
+      VIDEO_API_KEY: '${IDEM_ML_INTERNAL_KEY:?IDEM_ML_INTERNAL_KEY requise}'
+      HF_TOKEN: '${HF_TOKEN:-}'
+      WAN_MODE: i2v
+      WAN_CPU_OFFLOAD: '${WAN_QUALITY_CPU_OFFLOAD:-0}'
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
   # ==================== FINE-TUNING (profil optionnel) ====================
 
   llama-factory:
@@ -65,3 +233,6 @@ services:
 
 volumes:
   ollama_data:
+  omnisvg_hf:
+  idem_ml_hf:
+  idem_ml_videos:

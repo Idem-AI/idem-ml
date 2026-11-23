@@ -42,3 +42,8 @@ Thumbs.db
 # Environment
 .env
 .env.local
+
+# OmniSVG local (code officiel cloné, environnement Python)
+services/omnisvg/vendor/
+services/omnisvg/.venv/
+services/omnisvg/.env.local

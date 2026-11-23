@@ -1,0 +1,19 @@
+# Essai LOCAL sur Mac Intel (processeur seul). PyTorch n'a plus de roues macOS x86_64 après 2.2.2,
+# qui exige NumPy 1.x : seules ces deux lignes diffèrent de requirements.txt (+ torch installé ici).
+torch==2.2.2
+torchvision==0.17.2
+numpy==1.26.4
+transformers==4.51.3
+accelerate==1.6.0
+Pillow==10.1.0
+CairoSVG==2.7.1
+einops==0.4.1
+qwen-vl-utils==0.0.11
+ConfigArgParse==1.7.1
+PyYAML==6.0.2
+shapely==2.0.7
+typing-inspection==0.4.0
+typing_extensions==4.12.2
+fastapi==0.115.12
+uvicorn==0.34.2
+huggingface_hub[cli]<1.0
